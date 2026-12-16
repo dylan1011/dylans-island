@@ -91,7 +91,7 @@ services:
   redis:
     <<: *hardening
     profiles: [ratelimit]
-    image: redis:7-alpine
+    image: redis:8-alpine
     command: ["redis-server", "--appendonly", "yes", "--save", "60", "1", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
     volumes:
       - redis_data:/data                     # append-only file: counters survive a restart
