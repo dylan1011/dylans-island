@@ -1,0 +1,35 @@
+# Caddy reverse proxy in front of the app containers.
+# - Local: SITE_ADDRESS=:80 (default) -> plain HTTP on http://localhost:8080
+# - Server: SITE_ADDRESS=example.com and ports 80/443 open -> automatic HTTPS (Let's Encrypt)
+{
+	admin off
+}
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# Spread traffic over every "web" container. Docker DNS returns one address per replica,
+	# refreshed every few seconds, so scaling up or down needs no config change.
+	reverse_proxy {
+		dynamic a {
+			name web
+			port 3000
+			refresh 5s
+		}
+		lb_policy round_robin
+		lb_retries 2
+		fail_duration 30s
+		max_fails 3
+		unhealthy_status 5xx
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+# Internal health check for the proxy itself (not published to the host).
+:8081 {
+	respond /ping "ok" 200
+}

@@ -1,0 +1,49 @@
+/* Page shell: text resume (no-JS, no-WebGL, ?static=1), skip link, banners, share toast, print. */
+
+.skip-link{position:fixed;left:12px;top:-60px;z-index:200;background:#1f2340;color:#fff;padding:10px 14px;border-radius:10px;font:700 14px Nunito,system-ui,sans-serif;text-decoration:none;transition:top .15s}
+.skip-link:focus{top:12px;outline:3px solid #ffb21e;outline-offset:2px}
+
+.resume-static{display:none}
+html.static-mode,html.static-mode body{height:auto;overflow:auto;background:#fff7ea;-webkit-user-select:text;user-select:text}
+html.static-mode .resume-static{display:block}
+html.static-mode .island-root,html.static-mode .skip-link{display:none!important}
+
+.resume-static{max-width:860px;margin:0 auto;padding:24px 20px 64px;color:#1f2340;font:400 16px/1.6 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif}
+.resume-static h1{font:700 clamp(30px,5vw,44px)/1.1 Fredoka,Nunito,system-ui,sans-serif;margin:18px 0 4px}
+.resume-static h2{font:700 22px/1.2 Fredoka,Nunito,system-ui,sans-serif;margin:30px 0 10px;padding-bottom:6px;border-bottom:3px solid #1f2340}
+.resume-static h3{font:800 17px/1.35 Nunito,system-ui,sans-serif;margin:0}
+.resume-static a{color:#1d4ed8}
+.resume-static ul{margin:8px 0 0;padding-left:20px}
+.resume-static li{margin:0 0 5px}
+.rs-title{font-weight:800;font-size:18px;margin:0;color:#5f6480}
+.rs-contact{margin:6px 0 0;font-size:15px}
+.rs-item{margin:0 0 20px}
+.rs-meta{margin:2px 0 0;font:500 13.5px/1.4 "DM Mono",ui-monospace,monospace;color:#5f6480}
+.rs-org{font-weight:700;color:#5f6480}
+.rs-ctx{margin:6px 0 0;font-style:italic;color:#3c4160}
+.rs-skills{margin:0}
+.rs-skill{display:grid;grid-template-columns:190px 1fr;gap:10px;padding:6px 0;border-bottom:1px dashed #d8cfbb}
+.rs-skill dt{font-weight:800}.rs-skill dd{margin:0}
+.rs-badge{display:inline-block;font:700 11.5px/1 "DM Mono",ui-monospace,monospace;padding:4px 8px;border-radius:999px;border:2px solid #1f2340;vertical-align:2px;margin-left:6px}
+.rs-prog{background:#ffe08a}.rs-ship{background:#b8f0d0}.rs-arch{background:#e3e3ea}
+.rs-certs .rs-ip,.rs-certs .rs-ip em{color:#8a8f9e;font-style:italic}
+.rs-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#1f2340;color:#fff;padding:10px 14px;border-radius:14px;font-weight:700}
+.rs-actions{display:flex;gap:8px;flex-wrap:wrap}
+.rs-btn{display:inline-flex;align-items:center;gap:6px;background:#ffb21e;color:#1f2340;border:2px solid #fff;border-radius:10px;padding:6px 12px;font:800 14px Nunito,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.rs-btn:hover{background:#fff}
+.rs-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.rs-foot{margin-top:28px;font-weight:700}
+@media (max-width:600px){.rs-skill{grid-template-columns:1fr;gap:2px}}
+
+/* Small banner for runtime notices (graphics paused, offline, etc.) */
+.island-banner{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:120;display:flex;gap:10px;align-items:center;max-width:calc(100% - 24px);background:#1f2340;color:#fff;border:3px solid #fff;border-radius:14px;padding:10px 14px;font:700 14px Nunito,system-ui,sans-serif;box-shadow:0 6px 0 rgba(0,0,0,.25)}
+.island-banner button{background:#ffb21e;color:#1f2340;border:2px solid #fff;border-radius:10px;padding:5px 10px;font:800 13px Nunito,system-ui,sans-serif;cursor:pointer}
+
+@media print{
+  .rs-bar,.skip-link,.island-root,.island-banner{display:none!important}
+  html,body{height:auto!important;overflow:visible!important;background:#fff!important}
+  .resume-static{display:block!important;max-width:none;padding:0;font-size:11pt;color:#000}
+  .resume-static a{color:#000;text-decoration:none}
+  .resume-static h2{border-bottom-width:1.5px;break-after:avoid}
+  .rs-item{break-inside:avoid}
+}

@@ -1,0 +1,119 @@
+name: Docker
+
+# Builds the image, runs lint + unit tests inside it, starts the container and smoke-tests it,
+# scans it for known vulnerabilities, and on main pushes it to GitHub Container Registry
+# with an SBOM and build provenance.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  image:
+    name: Build, test, scan, publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write          # push to ghcr.io (main only)
+      security-events: write   # upload the vulnerability scan to the Security tab
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Lint and unit tests inside the image (test stage)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: test
+          load: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build the runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          load: true
+          tags: dylans-island:ci
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            SITE_URL=https://ci.example.com
+          cache-from: type=gha
+
+      - name: Smoke test the container
+        run: |
+          docker run -d --name island -p 3000:3000 --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true dylans-island:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/readyz >/dev/null; then break; fi; sleep 1
+          done
+          curl -fsS http://localhost:3000/healthz
+          curl -fsS http://localhost:3000/api/health | grep -q '"service":"dylans-island"'
+          curl -fsSI http://localhost:3000/ | grep -qi '^content-security-policy:'
+          test "$(docker inspect -f '{{.Config.User}}' island)" = "node"
+          docker stop -t 15 island
+          test "$(docker inspect -f '{{.State.ExitCode}}' island)" = "0"   # graceful shutdown on SIGTERM
+
+      - name: Vulnerability scan (fails on fixable HIGH or CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: dylans-island:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: sarif
+          output: trivy.sarif
+
+      - name: Upload scan results
+        if: always() && hashFiles('trivy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy.sarif
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,format=long
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Push with SBOM and provenance
+        id: push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            SITE_URL=${{ vars.SITE_URL || 'https://dylanbutelho.vercel.app' }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha

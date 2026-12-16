@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Dylan's Island">
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="#ffb21e" stroke="#1f2340" stroke-width="5"/>
+  <path d="M10 44c8-5 16-5 22 0s14 5 22 0v12H10z" fill="#2fa8ff" stroke="#1f2340" stroke-width="3" stroke-linejoin="round"/>
+  <text x="32" y="38" text-anchor="middle" font-family="Fredoka, Nunito, Arial, sans-serif" font-weight="700" font-size="30" fill="#1f2340">D</text>
+</svg>

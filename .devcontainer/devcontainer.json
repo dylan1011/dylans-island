@@ -1,0 +1,30 @@
+{
+  "name": "Dylan's Island",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "postCreateCommand": "npm install && npx playwright install --with-deps chromium && npm run build",
+  "forwardPorts": [
+    3000,
+    8080
+  ],
+  "portsAttributes": {
+    "3000": {
+      "label": "Dylan's Island (npm start)",
+      "onAutoForward": "openBrowser"
+    },
+    "8080": {
+      "label": "Dylan's Island (Docker)",
+      "onAutoForward": "notify"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "ms-playwright.playwright"
+      ]
+    }
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  }
+}

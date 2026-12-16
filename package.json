@@ -1,0 +1,33 @@
+{
+  "name": "dylans-island",
+  "version": "1.8.0",
+  "private": true,
+  "description": "Dylan Butelho's portfolio and playable 3D island. Static site + API functions, runs on Vercel or in Docker.",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "node --env-file-if-exists=.env.local scripts/build.mjs",
+    "start": "node --env-file-if-exists=.env.local server/index.mjs",
+    "dev": "npm run build && npm start",
+    "lint": "eslint .",
+    "test": "npm run test:unit",
+    "test:unit": "node --test tests/*.test.mjs",
+    "test:e2e": "playwright test",
+    "check:budget": "node scripts/check-budget.mjs",
+    "verify": "npm run lint && npm run test:unit && npm run build && npm run check:budget && npm run test:e2e",
+    "docker:build": "docker compose build",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f --tail=100",
+    "docker:test": "docker build --target test .",
+    "test:e2e:docker": "E2E_BASE_URL=http://localhost:8080 playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.1.0"
+  }
+}

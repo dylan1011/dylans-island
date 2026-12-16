@@ -1,0 +1,62 @@
+name: Uptime
+
+# Checks production every 15 minutes. On failure it opens (or updates) an issue labeled
+# "incident", so GitHub notifies you. On recovery it closes the issue.
+# Set the repository variable PRODUCTION_URL (Settings > Secrets and variables > Actions > Variables),
+# for example https://dylanbutelho.vercel.app
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ vars.PRODUCTION_URL != '' }}
+    env:
+      URL: ${{ vars.PRODUCTION_URL }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Probe site and health endpoint
+        id: probe
+        run: |
+          set -u
+          fail=""
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --retry 2 --retry-delay 5 "$URL/") || code=000
+          [ "$code" = "200" ] || fail="$fail home=$code"
+          csp=$(curl -sI --max-time 15 "$URL/" | grep -i '^content-security-policy:' || true)
+          [ -n "$csp" ] || fail="$fail csp-header-missing"
+          health=$(curl -s --max-time 15 --retry 2 --retry-delay 5 "$URL/api/health" || true)
+          echo "$health" | grep -q '"status":"ok"' || fail="$fail health=$(echo "$health" | head -c 200)"
+          ms=$(curl -s -o /dev/null -w '%{time_total}' --max-time 15 "$URL/" || echo 99)
+          echo "Home $code, health: $health, time ${ms}s"
+          echo "fail=$fail" >> "$GITHUB_OUTPUT"
+          echo "ms=$ms" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update incident
+        if: steps.probe.outputs.fail != ''
+        run: |
+          title="Production down or unhealthy"
+          body="Uptime check failed at $(date -u +%FT%TZ): ${{ steps.probe.outputs.fail }}. See docs/RUNBOOK.md."
+          gh label create incident --color B60205 --description "Production incident" 2>/dev/null || true
+          num=$(gh issue list --label incident --state open --json number --jq '.[0].number')
+          if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "$title" --label incident --body "$body"; fi
+          exit 1
+
+      - name: Close incident on recovery
+        if: steps.probe.outputs.fail == ''
+        run: |
+          for num in $(gh issue list --label incident --state open --json number --jq '.[].number'); do
+            gh issue close "$num" --comment "Recovered at $(date -u +%FT%TZ). Response time ${{ steps.probe.outputs.ms }}s."
+          done

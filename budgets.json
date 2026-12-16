@@ -1,0 +1,6 @@
+{
+  "_comment": "Max gzip size in KB. CI fails if a build goes over. three.js r128 alone is about 150 KB gzip.",
+  "totalJsGzipKB": 320,
+  "totalCssGzipKB": 30,
+  "htmlGzipKB": 40
+}

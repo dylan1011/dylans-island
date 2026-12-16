@@ -1,0 +1,131 @@
+# Dylan's Island with Docker Compose.
+#
+#   docker compose up -d --build            -> site on http://localhost:8080 (Caddy -> 2 app containers)
+#   docker compose --profile ratelimit up -d --build
+#                                           -> also Redis + an Upstash-compatible REST bridge, so every
+#                                              app container shares one rate-limit counter
+#   docker compose ps / logs -f / down
+#
+# Settings come from .env (Compose reads it automatically) and, at runtime only, from .env.docker.
+# Copy .env.example to .env and/or .env.docker. Nothing is required for a local run.
+name: dylans-island
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  web:
+    <<: *hardening
+    build:
+      context: .
+      target: runtime
+      args:
+        SITE_URL: ${SITE_URL:-http://localhost:8080}
+        SUPABASE_URL: ${SUPABASE_URL:-}
+        SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+        GIT_SHA: ${GIT_SHA:-dev}
+    image: ${IMAGE:-dylans-island}:${TAG:-local}
+    init: true
+    env_file:
+      - path: .env.docker
+        required: false
+    environment:
+      PORT: "3000"
+      TRUST_PROXY: "1"            # only Caddy can reach this service, so its X-Forwarded-* headers are trusted
+      APP_ENV: ${APP_ENV:-docker}
+      DRAIN_DELAY_MS: "2000"      # keep answering while Caddy notices /readyz is draining
+      SHUTDOWN_TIMEOUT_MS: "10000"
+      UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL:-}
+      UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN:-}
+      RATE_LIMIT_SALT: ${RATE_LIMIT_SALT:-change-me-in-production}
+    tmpfs: ["/tmp:size=16m"]
+    expose: ["3000"]
+    stop_grace_period: 15s
+    deploy:
+      replicas: ${WEB_REPLICAS:-2}
+      resources:
+        limits: { cpus: "0.50", memory: 256M }
+        reservations: { memory: 64M }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks: [app]
+
+  proxy:
+    <<: *hardening
+    image: caddy:2-alpine
+    depends_on:
+      web: { condition: service_healthy }
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+      - "${HTTPS_PORT:-8443}:443"
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}   # set to your domain (example.com) on a server for automatic HTTPS
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data                     # certificates survive restarts and redeploys
+      - caddy_config:/config
+    tmpfs: ["/tmp:size=16m"]
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 128M }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks: [app]
+
+  # --- optional: shared rate limits across all app containers (docker compose --profile ratelimit up) ---
+  redis:
+    <<: *hardening
+    profiles: [ratelimit]
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data                     # append-only file: counters survive a restart
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 96M }
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [app]
+
+  redis-rest:
+    # Speaks the Upstash REST API on top of the local Redis, so the app code is the same as on Vercel.
+    <<: *hardening
+    profiles: [ratelimit]
+    image: hiett/serverless-redis-http:latest
+    depends_on:
+      redis: { condition: service_healthy }
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: ${UPSTASH_REDIS_REST_TOKEN:-local-dev-token}
+      SRH_CONNECTION_STRING: redis://redis:6379
+    read_only: false
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 128M }
+    networks: [app]
+
+networks:
+  app: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+  redis_data: {}
